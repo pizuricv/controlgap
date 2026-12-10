@@ -442,3 +442,47 @@ def test_the_guess_about_the_shared_blind_spot_is_true():
 def test_the_first_page_says_why_it_is_called_drake():
     text = " ".join(m.value for m in app("start").markdown)
     assert "Frank Drake" in text and "pointed the other way" in text
+
+
+def test_the_world_draws_a_card_before_each_later_round_and_the_first_one_bites():
+    import chapters
+
+    world, cards = chapters._world_events({"seed": 1, "round": 3})
+    assert sorted(cards) == [1, 2, 3] and len({c[0] for c in cards.values()}) == 3
+    assert cards[1][1] != "none"  # a quiet opening is a poor first impression
+    hidden, seen = chapters._world_events({"seed": 1, "round": 0})
+    assert not seen and not hidden["levers"] and not hidden["bonus"]
+
+
+def test_a_bonus_card_adds_points_and_the_planner_gets_them_too():
+    import chapters
+
+    seed = next(n for n in range(1, 60) if chapters._world_events({"seed": n, "round": 1})[1][1][1] == "points")
+    at = app("challenge")
+    at.session_state["game"] = {"round": 1, "spent": {}, "log": [], "seed": seed, "done": False}
+    run(at)
+    bonus = chapters._world_events({"seed": seed, "round": 1})[1][1][2]
+    strip = next(m.value for m in at.markdown if 'class="cg-strip"' in m.value)
+    assert f"{50 + bonus} pts to spend" in strip
+
+
+def test_the_verdict_names_how_you_played():
+    import chapters
+
+    cost = chapters.COST
+    medal, title, _ = chapters._verdict({"Incident response capacity": 1.0, "Open weights: defensive ecosystem": 1.0, "Mandatory evaluations and incident reporting": 1.0, "Know-your-customer and liability": 1.0, "AI-powered defence": 1.0}, 0.40, 0.40, 100)
+    assert medal == "Gold" and title == "The Locksmith"
+    assert chapters._verdict({"Incident response capacity": 1.0}, 0.05, 0.40, 100)[:2] == ("No medal", "The Saver")
+    assert sum(cost.values()) > 0
+
+
+def test_the_end_of_the_game_gives_a_verdict_you_can_share():
+    at = app("challenge")
+    for _ in range(4):
+        sliders(at)["Incident response capacity · 15 pts"].set_value(10)
+        run(at)
+        next(b for b in at.button if b.label.startswith("Commit")).click()
+        run(at)
+    card = next(m.value for m in at.markdown if 'class="cg-verdict' in m.value)
+    assert "Your verdict" in card and "Planner" in card
+    assert "x.com/intent/post?text=I%20played%20safety%20minister" in card and "controlgap.streamlit.app" in card

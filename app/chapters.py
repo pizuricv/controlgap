@@ -922,12 +922,18 @@ def _end_card(cut: float, spent: float = 0.0):
 # ================================================================ 10. Challenge
 ROUNDS = [(2026, "2026–28"), (2029, "2029–31"), (2032, "2032–34"), (2035, "2035–37")]
 PER_ROUND = BUDGET // len(ROUNDS)
-# One card the world may play at the start of round 2. None of these is a prediction.
-WORLD_CARDS = [
-    ("Weights for a frontier model are released.", "Open weights: proliferation"),
-    ("A wave of agentic deployment arrives early.", "Agentic deployment boom"),
-    ("A capability generation lands ahead of schedule.", "Frontier capability jump"),
-    ("A quiet year. Nothing you did not plan for.", None),
+# The deck the world draws from between your rounds: one card before each of rounds 2, 3 and 4. None is a prediction.
+# (headline, kind, payload, what it does)
+WORLD_DECK = [
+    ("Weights for a frontier model are released.", "lever", ("Open weights: proliferation", 0.6),
+     "More people can get hold of it, safeguards can be stripped, and weights cannot be recalled."),
+    ("A wave of agentic deployment arrives early.", "lever", ("Agentic deployment boom", 0.5),
+     "More agents, with more tools, connected to more things."),
+    ("A capability generation lands ahead of schedule.", "lever", ("Frontier capability jump", 0.6),
+     "Systems can suddenly do more of what this story needs."),
+    ("A near-miss makes the front pages.", "points", 10, "Nothing was lost, everyone was frightened, and the money appears: +10 points."),
+    ("Insurers start pricing AI incidents.", "points", 5, "Firms pay for drills they used to skip: +5 points."),
+    ("Quiet years. Nothing you did not plan for.", "none", None, "Enjoy it. It is not a trend."),
 ]
 
 
@@ -936,11 +942,17 @@ def _game_state() -> dict:
     return st.session_state.setdefault("game", {"round": 0, "spent": {}, "log": [], "seed": 1, "done": False})
 
 
-def _world_events(game: dict) -> dict:
-    """What the world has played so far, as lever strengths."""
-    rng = np.random.default_rng(game["seed"])
-    card = WORLD_CARDS[int(rng.integers(len(WORLD_CARDS)))]
-    return {card[1]: 1.0} if card[1] and game["round"] >= 1 else {}, card
+def _world_events(game: dict):
+    """The cards drawn so far, and what they add up to: lever strengths and bonus points, by the round they land in."""
+    order = np.random.default_rng(game["seed"]).permutation(len(WORLD_DECK))[: len(ROUNDS) - 1]
+    cards = {i + 1: WORLD_DECK[int(n)] for i, n in enumerate(order) if i + 1 <= game["round"]}
+    world: dict = {"levers": {}, "bonus": {}}
+    for index, (_, kind, payload, _) in cards.items():
+        if kind == "lever":
+            world["levers"][index] = {payload[0]: payload[1]}
+        elif kind == "points":
+            world["bonus"][index] = payload
+    return world, cards
 
 
 def _advance(values: dict, years: float) -> dict:
@@ -965,15 +977,20 @@ def _play_out(spend_by_round: dict, world: dict) -> float:
     bought. Summing the hazard over the decade does reward it, because an early
     purchase holds the rate down for more of the years in between.
     """
+    return sum(_play_rounds(spend_by_round, world))
+
+
+def _play_rounds(spend_by_round: dict, world: dict) -> list[float]:
+    """The same total, one three-year block at a time."""
     have: dict[str, float] = {}
-    total = 0.0
+    blocks = []
     for index, _ in enumerate(ROUNDS):
         have |= spend_by_round.get(index, {})
-        if index >= 1:
-            have |= world
+        for name, strength in world.get("levers", {}).get(index, {}).items():
+            have[name] = max(have.get(name, 0.0), strength)
         mid = apply_levers(_advance(flat(), 3 * index + 1.5), have)  # the block's midpoint
-        total += 3 * rate(scenario(**mid))
-    return total
+        blocks.append(3 * rate(scenario(**mid)))
+    return blocks
 
 
 def _efficiency(spend_by_round: dict, world: dict, name: str, this_round: int, step: float = 0.2) -> float:
@@ -1011,9 +1028,10 @@ def challenge():
     so_far = _play_out(game["spent"], world)
     held = 1 - so_far / do_nothing
     banked = sum(v * COST[k] for r in game["spent"].values() for k, v in r.items())
-    available = PER_ROUND * (game["round"] + 1) - banked
+    bonus = sum(world["bonus"].values())
+    available = PER_ROUND * (game["round"] + 1) + bonus - banked
     if game["done"]:
-        chip, label = f"{banked:.0f} of {BUDGET} pts spent", "Final · 2037"
+        chip, label = f"{banked:.0f} of {BUDGET + bonus} pts spent", "Final · 2037"
     else:
         chip, label = f"{available:.0f} pts to spend", f"Round {game['round'] + 1} of {len(ROUNDS)} · {ROUNDS[game['round']][1]}"
     strip(f"−{held:.0%}", "Risk held down by", chip, label, where=head)
@@ -1025,13 +1043,24 @@ def challenge():
     capped = [k for k in "CAOXM" if float(walls.effective[k]) >= 0.999]
     c.metric("At the ceiling already", ", ".join(NAMES[k] for k in capped) if capped else "none yet", "after that only usage grows", delta_color="off", delta_arrow="off")
 
-    if game["round"] >= 1 and card[1]:
+    if card:
+        index = max(card)
+        headline, kind, _, effect = card[index]
+        tail = {
+            "lever": "You had no vote and you cannot unplay it. Your remaining points now have to work in a different world than the one you planned for.",
+            "points": "Bad news is when budgets get written. Spend it before the fright wears off.",
+            "none": "",
+        }[kind]
         takeaway(
-            f"<b>The world played a card: {card[0]}</b> You had no vote and you cannot unplay it. <b>This is not a prediction</b> "
-            "that it will happen — it is a reminder that some of the things which move these terms are one-way doors, and they are "
-            "not on your menu. Your remaining points now have to work in a different world than the one you planned for.",
-            warn=True,
+            f'<span class="cg-cardtag">World card · drawn before {ROUNDS[index][1]}</span><b>The world played a card: {headline}</b> {effect} {tail} '
+            "<b>This is not a prediction</b> that it will happen. It is a reminder that some of what moves these numbers is not on your menu.",
+            warn=kind == "lever",
         )
+        earlier = [f"{ROUNDS[i][1]}: {card[i][0]}" for i in sorted(card) if i != index]
+        if earlier:
+            st.caption("Cards already on the table: " + " · ".join(earlier))
+    elif not game["done"]:
+        st.caption(f"The world draws a card before each of the next {len(ROUNDS) - 1} rounds. You will not see it coming.")
 
     if game["done"]:
         _game_result(game, world, do_nothing, so_far, held)
@@ -1084,21 +1113,23 @@ def challenge():
 
 
 def _game_result(game: dict, world: dict, do_nothing: float, yours: float, held: float):
-    greedy, greedy_rate = _greedy_plan(world)
+    greedy, greedy_rate, greedy_spent = _greedy_plan(world)
     st.markdown("#### 2037")
     rows = pd.DataFrame([
         {"Plan": "Do nothing", "Risk in 2037": f"×{do_nothing / rate(scenario()):.1f}", "Held down by": "—"},
         {"Plan": "Yours", "Risk in 2037": f"×{yours / rate(scenario()):.1f}", "Held down by": f"{held:.0%}"},
         {"Plan": "The computer's planner", "Risk in 2037": f"×{greedy_rate / rate(scenario()):.1f}", "Held down by": f"{1 - greedy_rate / do_nothing:.0%}"},
     ])  # fmt: skip
-    left, right = st.columns([2, 3], gap="large")
-    left.dataframe(rows, hide_index=True, width="stretch")
     yours_flat: dict[str, float] = {}
     for r in game["spent"].values():
         for k, v in r.items():
             yours_flat[k] = max(yours_flat.get(k, 0.0), v)
-    right.markdown("**Where you differed**\n\n" + "\n".join(_diagnose(yours_flat, greedy)))
-    if held >= 1 - greedy_rate / do_nothing - 0.02:
+    planner_held = 1 - greedy_rate / do_nothing
+    _verdict_card(game, world, yours_flat, held, planner_held, greedy_spent)
+    left, right = st.columns([2, 3], gap="large")
+    left.dataframe(rows, hide_index=True, width="stretch")
+    right.markdown("**Where you differed**\n\n" + "\n".join(_diagnose(yours_flat, greedy, BUDGET + sum(world["bonus"].values()))))
+    if held >= planner_held - 0.02:
         st.success("You matched the planner. There is not much left on this board.", icon=":material/military_tech:")
         st.balloons()
     a, b = st.columns(2)
@@ -1118,13 +1149,66 @@ def _game_result(game: dict, world: dict, do_nothing: float, yours: float, held:
     _end_card(held, sum(v * COST[k] for r in game['spent'].values() for k, v in r.items()))
 
 
+STYLES = [  # (title, the levers that earn it, what it says about how you played)
+    ("The Architect", {"Open weights: defensive ecosystem"}, "You made the defences different from each other, not just stronger. That is the one purchase that lowers the floor."),
+    ("The Firefighter", {"Incident response capacity"}, "You bet on fixing things fast once they have gone wrong. It works on everything that gets through, and on nothing before that."),
+    ("The Locksmith", {"AI-powered defence", "Mandatory evaluations and incident reporting"}, "You bought stronger locks. Most of what gets through goes round them, through the shared blind spot."),
+    ("The Gatekeeper", {"Compute governance and export controls", "Know-your-customer and liability"}, "You narrowed who can get hold of it and how capable it is. Expensive, and it acts on every use."),
+    ("The Circuit Breaker", {"Critical-infrastructure integration rules"}, "You kept capable systems away from the things that matter most."),
+    ("The Aligner", {"Alignment progress"}, "You paid to make systems less inclined to try at all. The dearest lever on the board."),
+]  # fmt: skip
+
+
+def _verdict(yours: dict, held: float, planner_held: float, budget: float) -> tuple[str, str, str]:
+    """A medal for how close you came to the planner, and a title for how you played."""
+    ratio = held / planner_held if planner_held > 0 else 1.0
+    medal = "Gold" if ratio >= 0.98 else "Silver" if ratio >= 0.85 else "Bronze" if ratio >= 0.6 else "No medal"
+    spend = {k: v * COST[k] for k, v in yours.items()}
+    total = sum(spend.values())
+    if total < 0.6 * budget:
+        return medal, "The Saver", f"You left {budget - total:.0f} of {budget:.0f} points on the table. Effort you never spent bought nothing."
+    share, title, line = max((sum(spend.get(k, 0.0) for k in names) / total, title, line) for title, names, line in STYLES)
+    if share < 0.4:
+        return medal, "The Generalist", "You spread your points across the board. Nothing was neglected, and nothing compounded."
+    return medal, title, line
+
+
+def _verdict_card(game: dict, world: dict, yours: dict, held: float, planner_held: float, planner_spent: dict):
+    from ui import share_buttons
+
+    budget = BUDGET + sum(world["bonus"].values())
+    medal, title, line = _verdict(yours, held, planner_held, budget)
+    nothing = _play_rounds({}, world)
+    mine = [1 - a / b for a, b in zip(_play_rounds(game["spent"], world), nothing)]
+    theirs = [1 - a / b for a, b in zip(_play_rounds(planner_spent, world), nothing)]
+    top = max(held, planner_held, 0.01)
+    cells = lambda xs: "".join(f"<td>−{max(x, 0):.0%}</td>" for x in xs)  # noqa: E731
+    story = PRESETS[st.session_state.preset]["short"] if st.session_state.preset in PRESETS else st.session_state.preset
+    text = (f"I played safety minister for a decade of AI ({story}) and held the risk down {held:.0%}. "
+            f"Verdict: {title}, {medal.lower()}. The computer's planner managed {planner_held:.0%}. Your turn:")
+    st.markdown(
+        f'<div class="cg-verdict m-{medal.split()[0].lower()}"><div class="top"><div><div class="cg-kicker">Your verdict · 2037</div>'
+        f'<div class="title">{title}</div><div class="line">{line}</div></div>'
+        f'<div class="medal"><span>{medal}</span>{"matched the planner" if medal == "Gold" else "against the planner"}</div></div>'
+        f'<div class="bars"><div class="r"><span>You</span><div class="bar"><i class="you" style="width:{max(held, 0) / top:.0%}"></i></div><b>−{max(held, 0):.0%}</b></div>'
+        f'<div class="r"><span>Planner</span><div class="bar"><i style="width:{planner_held / top:.0%}"></i></div><b>−{planner_held:.0%}</b></div></div>'
+        f'<table><tr><th>Risk held down in</th>{"".join(f"<th>{label}</th>" for _, label in ROUNDS)}</tr>'
+        f"<tr><td>You</td>{cells(mine)}</tr><tr><td>Planner</td>{cells(theirs)}</tr></table>"
+        f'<div class="share"><span>Share your result</span>{share_buttons(text)}</div></div>',
+        unsafe_allow_html=True,
+    )
+    with st.expander("The cards the world played"):
+        _, cards = _world_events(game)
+        st.markdown("\n".join(f"- **{ROUNDS[i][1]}** · {cards[i][0]} {cards[i][3]}" for i in sorted(cards)))
+
+
 def _greedy_plan(world: dict, step: float = 0.2):
     """A simple planner that spends each round where the next slice buys most."""
     spent: dict[int, dict[str, float]] = {}
     carried = 0.0
     payable = [lv.name for lv in LEVERS if COST[lv.name] > 0]
     for index in range(len(ROUNDS)):
-        budget = PER_ROUND + carried
+        budget = PER_ROUND + carried + world.get("bonus", {}).get(index, 0)
         round_pick: dict[str, float] = {}
         while True:
             best, best_rate = None, None
@@ -1148,15 +1232,15 @@ def _greedy_plan(world: dict, step: float = 0.2):
     for r in spent.values():
         for k, v in r.items():
             flat_pick[k] = max(flat_pick.get(k, 0.0), v)
-    return flat_pick, _play_out(spent, world)
+    return flat_pick, _play_out(spent, world), spent
 
 
-def _diagnose(yours: dict, theirs: dict) -> list[str]:
+def _diagnose(yours: dict, theirs: dict, budget: float = BUDGET) -> list[str]:
     """Two or three sentences about the difference, not just the delta."""
     notes = []
     your_spend = sum(v * COST[k] for k, v in yours.items())
-    if your_spend < BUDGET * 0.6:
-        notes.append(f"- You left **{BUDGET - your_spend:.0f} of {BUDGET} points unspent**. Before anything else: effort you never spent bought you nothing.")
+    if your_spend < budget * 0.6:
+        notes.append(f"- You left **{budget - your_spend:.0f} of {budget:.0f} points unspent**. Before anything else: effort you never spent bought you nothing.")
     layers = {"AI-powered defence", "Mandatory evaluations and incident reporting"}
     your_layers = sum(yours.get(k, 0) * COST[k] for k in layers)
     their_layers = sum(theirs.get(k, 0) * COST[k] for k in layers)
