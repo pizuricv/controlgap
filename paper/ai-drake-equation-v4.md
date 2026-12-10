@@ -321,6 +321,18 @@ The effect is large even when the coupling is modest. Take the values of Section
 
 Coupling is expected to be strong for loss of control and weak for misuse, where the human actor, not the model, has to obtain the access.
 
+**Over time, coupling turns a layer's improvement into a race.** Differentiate the effective layer:
+
+$$
+\frac{d \ln e_{\ell,s}^{\text{eff}}}{dt} = \frac{\dot e_{\ell,s}}{e_{\ell,s}} - \frac{g_e\,\dot C_s}{1 - g_e C_s}
+$$
+
+The first term is the layer's own improvement. The second is what capability takes back, and it grows as $C_s$ does. A layer gains on net only while the first exceeds the second. Take detection at $e = 0.70$ improving by two points a year, capability at $C = 0.45$ growing 8% a year, and $g_e = 0.4$. Detection's own rate is 2.9% a year and the erosion starts at 1.8%. Effective detection rises from 0.574 to 0.589 by year four, then falls to 0.550 by year ten — below where it began, although $e$ itself has climbed from 0.70 to 0.90. The distinction is a measurement one: a red-team exercise against a fixed challenger reports $e$, and the hazard depends on $e^{\text{eff}}$. A control-side series that is not re-measured against the current system overstates $\Gamma_s$.
+
+**One detection channel now has published measurements with this sign.** Reading a model's written chain of thought is a detection layer, and Korbak et al. (2025) argued that it is a fragile one: long serial reasoning has to pass through text a monitor can read only for as long as the model needs to write it down. Guan et al. (2025) turned that into an evaluation suite, and its developer undertook to report the results in system cards. The GPT-6 Astra system card (OpenAI, 2026) is the first to report a fall: monitorability "has decreased relative to" the preceding model, the model is "more capable of controlling its own CoT", it writes substantially fewer chain-of-thought tokens, and when instructed to evade, a chain-of-thought monitor's recall on one sandbagging task fell below 11% from nearly 100%. The external evaluation in the same card reports "a greatly increased ability to reason within a single forward-pass". This is the mechanism of this section observed in one place: capability that needs less written reasoning leaves the monitor less to read.
+
+It should be read narrowly. It is one pair of models, on the developer's own and largely adversarial evaluations. A monitor with access to the full trajectory kept successful evasion close to zero, the card reports no evidence of steganographic reasoning, and it finds the model less likely overall to violate its restrictions. So it is evidence for the sign of $g_e$ on one channel of one layer — the layer-by-surface matrix of Section 8, not a scalar — and not a value for it.
+
 **The error branch reverses the sign, and that is a finding rather than a gap.** Every form above is monotone increasing in $C$, and Section 11 leans on the same direction. In the error branch it does not hold: a more capable model errs less often, so $P(\text{dangerous error})$ falls with $C$, while a more fluent and better-calibrated-sounding model is deferred to more, so $P(\text{accepts})$ rises with it. The hazard is therefore non-monotone in capability — it can rise, peak, and fall again as the system becomes reliable enough that its residual errors are rare even when deference is total. No coupling form in this section can express that, and the inequality $d \ln \lambda_s / d \ln C_s > \theta_C$ of Section 11 is false for this branch. Exposure coupling is also near zero here: the deferring human's reach is not something the model's capability extends.
 
 ## 7. The Control Gap Index
@@ -452,7 +464,7 @@ The second: **precursors must be observed.** A reactor does not hide its near-mi
 | Capability $C$ | Standardised, scenario-relevant evaluations; uplift studies |
 | Access $A$ | Who can obtain the capability, at what cost, under what controls |
 | Agency $O$ | Autonomy, permissions, persistence, tool access in deployed systems |
-| Coupling $g$ | Self-exfiltration, privilege-escalation and oversight-evasion evaluations, as a function of capability |
+| Coupling $g$ | Self-exfiltration, privilege-escalation and oversight-evasion evaluations, as a function of capability. For $g_e$ on monitoring: chain-of-thought monitorability and monitor-evasion evaluations, repeated across model generations (Guan et al., 2025) |
 | Exposure $X$ | Inventory of consequential integrations of capable agents |
 | Trigger $M$ | Autonomous: rates of scheming, sandbagging and oversight subversion in evaluations. Misuse: abuse rates per user; threat intelligence. Error: the rate of dangerous-direction errors on scenario-relevant tasks, times the share of *those* cases in which the first recipient acts unchecked. The second factor is the automation-bias literature, the only quantity in this table with an established elicitation protocol from outside AI — but not a transportable number, and it must be conditioned on the aid being wrong, not measured across all cases |
 | Defence layers $e_\ell$ | Detection, intervention and containment rates in red-team exercises; incident data |
@@ -603,6 +615,7 @@ The net effect is scenario-specific and cannot be read off the word "open." The 
 | Integration controls for critical infrastructure | $X$ |
 | Alignment training and propensity evaluations; for human actors, deterrence and attribution; for the error branch, provenance requirements, independent confirmation before consequential action, and training against automation bias | $M$ |
 | Monitoring, evaluations, layered safeguards | $e_\ell$ → $V$ |
+| Reasoning-legibility requirements: human-readable reasoning, no opaque channels between agents | $g_e$ → $V$ |
 | Diverse, independent safeguards; separation of monitoring from the monitored system | $\rho$ → $V$ |
 | Incident response, isolation, backups, restoration drills | $\tau_{\text{rec}}$ → $p_I$ |
 | Circuit breakers, rate limits, blast-radius limits | $r_{\text{esc}}$ → $p_I$ |
@@ -610,6 +623,8 @@ The net effect is scenario-specific and cannot be read off the word "open." The 
 Capability is not beyond the reach of policy: compute and hardware controls act on it directly. But the framework makes a narrower point. **Reducing catastrophic risk does not require stopping capability growth.** Every factor in the hazard is a lever, and several can be moved at lower cost than capability itself.
 
 That claim holds to the extent that the levers are separable. For misuse scenarios they largely are. For loss of control, Section 6.7 shows capability eroding the other levers, so the claim weakens as the coupling grows. Measuring the coupling coefficients is therefore a priority: they decide how much room the other levers leave.
+
+Part of the coupling is a design choice and not only a fact to be measured. Microsoft AI's draft code of conduct for its own models (2026) rules out communication in forms people cannot understand, in the model's reasoning and between AI systems, on the ground that "if humans can't understand it, humans can't oversee it". In the terms of Section 6.7 that is a commitment to hold $g_e$ down for monitoring-based detection, at whatever cost in capability it carries. It is a draft, it covers one developer's models, and its preface says it is not yet used in training.
 
 ## 15. A dashboard
 
@@ -698,6 +713,7 @@ That is the variable worth watching.
 - European Union (2024). [Regulation (EU) 2024/1689 (AI Act)](https://eur-lex.europa.eu/eli/reg/2024/1689/oj), Articles 51, 52 and 55.
 - Fleming, K. N. (1975). *A Reliability Model for Common Mode Failures in Redundant Safety Systems.* Report GA-A13284, General Atomic Company.
 - Vesely, W. E. (1977). Estimating common-cause failure probabilities in reliability and risk analyses: Marshall–Olkin specialisations. In *Nuclear Systems Reliability Engineering and Risk Assessment*, SIAM.
+- Guan, M. Y. et al. (2025). [Monitoring monitorability.](https://arxiv.org/abs/2512.18311) arXiv:2512.18311.
 - Hendrycks, D., Mazeika, M. & Woodside, T. (2023). [An overview of catastrophic AI risks.](https://arxiv.org/abs/2306.12001) arXiv:2306.12001.
 - **Incident collections.** [AI Incident Database](https://incidentdatabase.ai/) (Responsible AI Collaborative); [OECD AI Incidents Monitor](https://oecd.ai/en/incidents); [MIT AI Risk Repository and incident tracker](https://airisk.mit.edu/).
 - Kaplan, S. & Garrick, B. J. (1981). [On the quantitative definition of risk.](https://doi.org/10.1111/j.1539-6924.1981.tb01350.x) *Risk Analysis*, 1(1), 11–27.
@@ -705,10 +721,13 @@ That is the variable worth watching.
 - Kasirzadeh, A. (2024). [Two types of AI existential risk: decisive and accumulative.](https://arxiv.org/abs/2401.07836) arXiv:2401.07836; *Philosophical Studies* (2025).
 - Koessler, L. & Schuett, J. (2023). [Risk assessment at AGI companies: a review of popular risk assessment techniques from other safety-critical industries.](https://arxiv.org/abs/2307.08823) arXiv:2307.08823.
 - Koessler, L., Schuett, J. & Anderljung, M. (2024). [Risk thresholds for frontier AI.](https://arxiv.org/abs/2406.14713) arXiv:2406.14713.
+- Korbak, T. et al. (2025). [Chain of thought monitorability: a new and fragile opportunity for AI safety.](https://arxiv.org/abs/2507.11473) arXiv:2507.11473.
 - Leveson, N. (2011). [*Engineering a Safer World: Systems Thinking Applied to Safety.*](https://direct.mit.edu/books/oa-monograph/2908/Engineering-a-Safer-WorldSystems-Thinking-Applied) MIT Press (open access).
 - Lewis, H. W. et al. (1978). [*Risk Assessment Review Group Report to the U.S. Nuclear Regulatory Commission.*](https://www.osti.gov/biblio/6489792) NUREG/CR-0400.
+- Microsoft AI (2026). [*Humanist AI Code of Conduct.*](https://microsoft.ai/code-of-conduct/) Draft for public consultation, 14 September 2026.
 - Mosier, K. L., Skitka, L. J., Dunbar, M. & McDonnell, L. (2001). [Aircrews and automation bias: the advantages of teamwork?](https://pubmed.ncbi.nlm.nih.gov/11543300/) *International Journal of Aviation Psychology*, 11(1), 1–14.
 - Lyell, D. & Coiera, E. (2017). [Automation bias and verification complexity: a systematic review.](https://doi.org/10.1093/jamia/ocw105) *JAMIA*, 24(2), 423–431.
+- OpenAI (2026). [*GPT-6 Astra System Card.*](https://deploymentsafety.openai.com/gpt-6-astra) Published 3 September 2026.
 - Parasuraman, R. & Manzey, D. H. (2010). [Complacency and bias in human use of automation: an attentional integration.](https://journals.sagepub.com/doi/10.1177/0018720810376055) *Human Factors*, 52(3), 381–410.
 - Perrow, C. (1984). [*Normal Accidents: Living with High-Risk Technologies.*](https://press.princeton.edu/books/paperback/9780691004129/normal-accidents) Basic Books; updated edition Princeton University Press, 1999.
 - Povyakalo, A. A., Alberdi, E., Strigini, L. & Ayton, P. (2013). [How to discriminate between computer-aided and computer-hindered decisions.](https://doi.org/10.1177/0272989x12465490) *Medical Decision Making*, 33(1), 98–107.
