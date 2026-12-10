@@ -37,7 +37,7 @@ if (!THREE) { $("tally").style.display = "none"; $("hint").style.display = "none
 const wrap = $("wrap"), renderer = new THREE.WebGLRenderer({canvas: $("c"), antialias: true, alpha: true});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 2, 0.1, 200);
-const ORANGE = new THREE.Color("#ff8a4c"), BLUE = new THREE.Color("#4c9bff"), WHITE = new THREE.Color("#dbe4f2"), RED = new THREE.Color("#ff4d3d"), HOT = new THREE.Color("#ffb08a"), SAFE = new THREE.Color("#5fe0b0");
+const ORANGE = new THREE.Color("#ff8a4c"), BLUE = new THREE.Color("#4c9bff"), WHITE = new THREE.Color("#8fd3ff"), RED = new THREE.Color("#ff4d3d"), HOT = new THREE.Color("#ffb08a"), SAFE = new THREE.Color("#5fe0b0");
 const ADD = THREE.AdditiveBlending, R = 1.15, TILT = 0.5;
 const ASK = {Capable: "Is it capable enough to do this at all?", Access: "Who can get hold of it?", Autonomy: "Can it act without being watched?", Reach: "What is it connected to?", Trigger: "Does anyone, or anything, try?",
              Notice: "Do we notice?", "Step in": "Can we step in?", Contain: "Can we contain it?"};
@@ -77,7 +77,7 @@ const st = Array.from({length: N}, () => ({on: false}));
 const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
 const tgeo = new THREE.BufferGeometry(); tgeo.setAttribute("position", new THREE.BufferAttribute(tpos, 3)); tgeo.setAttribute("color", new THREE.BufferAttribute(tcol, 3));
 const sprite = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(.3, "rgba(255,255,255,.6)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-const dots = new THREE.Points(geo, new THREE.PointsMaterial({size: 0.3, map: sprite, vertexColors: true, transparent: true, blending: ADD, depthWrite: false})); dots.frustumCulled = false; scene.add(dots);
+const dots = new THREE.Points(geo, new THREE.PointsMaterial({size: 0.16, map: sprite, vertexColors: true, transparent: true, blending: ADD, depthWrite: false})); dots.frustumCulled = false; scene.add(dots);
 const trails = new THREE.LineSegments(tgeo, new THREE.LineBasicMaterial({vertexColors: true, transparent: true, blending: ADD, depthWrite: false})); trails.frustumCulled = false; scene.add(trails);
 
 // ---- a shockwave, and a held breath, for the one that cannot be undone
@@ -106,7 +106,7 @@ function step(dt) {
     if (p.dying) { p.fade -= dt * 1.5; p.vy -= 2.2 * dt; p.y += p.vy * dt; if (p.fade <= 0) p.on = false; }
     else { p.x += p.vx * dt;
       const g = gates[p.next];
-      if (g) { const e = Math.min(1, dt * (2.2 + 5 / Math.max(0.3, p.tx - p.x))); p.y += (p.ty - p.y) * e; p.z += (p.tz - p.z) * e; }
+      if (g) { const e = Math.min(1, dt * 7); p.y += (p.ty - p.y) * e; p.z += (p.tz - p.z) * e; }
       if (g && p.x >= p.tx) {
         if (p.pass) { p.next++; g.count++; p.c = g.kind === "p" ? ORANGE : HOT;
           if (p.next === gates.length) { through++; bump("k"); wave(g.x, 0, 0, g.t, false);
@@ -118,10 +118,10 @@ function step(dt) {
         else { p.dying = true; p.c = SAFE; p.fade = 2.2; p.vy = 0.9; }
         p.fate = null; }
       if (p.x > XOUT + 5) p.on = false; }
-    const f = Math.max(0, Math.min(1, p.fade)) * (p.won ? 2.4 : p.next === 0 ? 0.8 : 1.2), len = p.dying ? 0 : (p.won ? 0.9 : 0.34);
-    pos[3*i] = p.x; pos[3*i+1] = p.y; pos[3*i+2] = p.z; col[3*i] = p.c.r * f; col[3*i+1] = p.c.g * f; col[3*i+2] = p.c.b * f;
+    const f = Math.max(0, Math.min(1, p.fade)) * (p.won ? 2.4 : p.next === 0 ? 0.8 : 1.2), len = p.dying ? 0 : (p.won ? 1.1 : 0.5), hf = p.dying || p.won ? f : 0;
+    pos[3*i] = p.x; pos[3*i+1] = p.y; pos[3*i+2] = p.z; col[3*i] = p.c.r * hf; col[3*i+1] = p.c.g * hf; col[3*i+2] = p.c.b * hf;
     tpos[6*i] = p.x; tpos[6*i+1] = p.y; tpos[6*i+2] = p.z; tpos[6*i+3] = p.x - len; tpos[6*i+4] = p.y; tpos[6*i+5] = p.z;
-    tcol[6*i] = p.c.r * f * 0.7; tcol[6*i+1] = p.c.g * f * 0.7; tcol[6*i+2] = p.c.b * f * 0.7; tcol[6*i+3] = tcol[6*i+4] = tcol[6*i+5] = 0; }
+    tcol[6*i] = tcol[6*i+3] = p.c.r * f; tcol[6*i+1] = tcol[6*i+4] = p.c.g * f; tcol[6*i+2] = tcol[6*i+5] = p.c.b * f; }
   gates.forEach((g, i) => { const on = intro > 0.35 + i * 0.16, s = on ? 1 : 0.001; g.grp.scale.lerp(new THREE.Vector3(s, s, s), on ? 0.1 : 1); els[i].style.opacity = on ? 1 : 0;
     g.pulse = Math.max(0, (g.pulse || 0) - dt * 2.5); g.halo.material.opacity = 0.13 + 0.3 * g.pulse; if (g.plate) g.plate.material.opacity = 0.16 + 0.2 * g.pulse;
     if (g.count !== g.said) { g.said = g.count; g.nEl.textContent = g.count.toLocaleString(); } });
