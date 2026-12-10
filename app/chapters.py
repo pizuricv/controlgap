@@ -1043,6 +1043,8 @@ def challenge():
     capped = [k for k in "CAOXM" if float(walls.effective[k]) >= 0.999]
     c.metric("At the ceiling already", ", ".join(NAMES[k] for k in capped) if capped else "none yet", "after that only usage grows", delta_color="off", delta_arrow="off")
 
+    _game_scene(game, world)
+
     if card:
         index = max(card)
         headline, kind, _, effect = card[index]
@@ -1109,6 +1111,31 @@ def challenge():
         "<b>The prices here are invented.</b> The structure is not: each intervention acts on particular terms, the returns "
         "saturate, and the world keeps moving whether you spend or not. Replace the costs with yours and the effect sizes with "
         "evidence — that is what the package is for."
+    )
+
+
+def _game_scene(game: dict, world: dict):
+    """The world as it stands this round, with what you are about to buy already applied, as the cover's gates."""
+    have: dict[str, float] = {}
+    for index in range(game["round"] + 1):
+        have |= game["spent"].get(index, {})
+        for name, strength in world["levers"].get(index, {}).items():
+            have[name] = max(have.get(name, 0.0), strength)
+    if not game["done"]:  # sliders the player is moving right now; their values are in session state before they render
+        for lever in LEVERS:
+            share = st.session_state.get(f"g{game['round']}_{lever.name}", 0)
+            if share:
+                have[lever.name] = min(1.0, have.get(lever.name, 0.0) + share / 100)
+    now = scenario(**apply_levers(_advance(flat(), 3 * game["round"]), have))
+    cfg = {
+        "power": [{"name": n, "v": float(now.effective[k])} for k, n in zip("CAOXM", ("Capable", "Access", "Autonomy", "Reach", "Trigger"))],
+        "layers": [{"name": n, "v": float(v)} for n, v in zip(("Notice", "Step in", "Contain"), now.effective_layers)],
+        "rho": float(now.effective_rho), "pI": float(now.p_I), "rate": 70, "compact": True, "key": "game",
+    }  # fmt: skip
+    live("cover", cfg, 300, LOOK="0.02")
+    st.caption(
+        "Live: the world in 2037, after everything you bought and every card played." if game["done"] else
+        "Live: the world as it stands this round, with what you are about to buy already applied. Move a slider below and watch an opening change."
     )
 
 

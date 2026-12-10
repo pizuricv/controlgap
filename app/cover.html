@@ -30,6 +30,7 @@ p{font-size:clamp(.92rem,1.4vw,1.06rem);line-height:1.55;max-width:40rem;margin:
 const CFG = __CFG__;
 const $ = id => document.getElementById(id), BARE = !!CFG.bare, FULL = !BARE && CFG.layers.length > 0;
 if (BARE) { for (const id of ["copy", "hint", "ul"]) $(id).style.display = "none"; $("kl").textContent = "had all five lined up"; $("tally").style.top = ".7rem"; $("tally").style.bottom = "auto"; }
+else if (CFG.compact) { for (const id of ["copy", "hint"]) $(id).style.display = "none"; $("tally").style.top = ".8rem"; $("tally").style.bottom = "auto"; }
 else $("story").textContent = CFG.story;
 let THREE;
 for (const u of ["/app/static/three.module.min.js", "https://unpkg.com/three@0.160.0/build/three.module.js"]) { try { THREE = await import(u); break; } catch (e) {} }
@@ -47,7 +48,7 @@ const gates = [...CFG.power.map(g => ({...g, kind: "p", open: g.v})), ...CFG.lay
 const X0 = FULL ? -5.2 : -5.6, X1 = FULL ? 4.4 : 5.6, XOUT = X1 + 2.1;
 gates.forEach((g, i) => { g.x = gates.length > 1 ? X0 + (X1 - X0) * i / (gates.length - 1) + (FULL ? (g.kind === "d" ? 0.5 : -0.3) : 0) : 0; g.t = TILT + Math.atan(g.x / 13); g.count = 0; });
 // If the last scene on this page was a different story, start from its openings and move to the new ones.
-const KEY = "cg_scene_" + (BARE ? "chain" : "cover"); let prev = null;
+const KEY = "cg_scene_" + (CFG.key || (BARE ? "chain" : "cover")); let prev = null;
 try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && s.o.length === gates.length && Date.now() - s.t < 18e5) prev = s.o; localStorage.setItem(KEY, JSON.stringify({o: gates.map(g => g.open), t: Date.now()})); } catch (e) {}
 const moved = prev && prev.some((o, i) => Math.abs(o - gates[i].open) > 1e-4);
 function shape(g, open) { const col = g.kind === "p" ? ORANGE : BLUE; g.shown = open; g.hole = R * Math.sqrt(Math.max(0, Math.min(1, open)));
