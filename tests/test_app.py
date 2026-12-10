@@ -63,12 +63,12 @@ def test_every_chapter_renders(page):
 
 def test_defaults_reproduce_section_12():
     assert app("chain").session_state.P["C"] == 0.20
-    assert metric(app("lambda0"), "P(catastrophe within 10 yr)") == "0.40%"
+    assert metric(app("lambda0"), "Chance of catastrophe within 10 years") == "0.40%"
 
 
 def test_parameters_survive_moving_between_chapters():
     at = app("chain")
-    sliders(at)["Capability C"].set_value(0.9)
+    sliders(at)["Capability"].set_value(0.9)
     run(at)
     assert at.session_state.P["C"] == 0.9
 
@@ -82,7 +82,7 @@ def test_parameters_survive_moving_between_chapters():
     back.session_state["preset"] = other.session_state["preset"]
     run(back)
     assert back.session_state.P["C"] == 0.9
-    assert sliders(back)["Capability C"].value == 0.9
+    assert sliders(back)["Capability"].value == 0.9
 
 
 def test_scenario_cards_load_a_preset_and_reset_restores_it():
@@ -100,20 +100,20 @@ def test_scenario_cards_load_a_preset_and_reset_restores_it():
 def test_layers_show_the_common_mode_floor():
     at = app("layers")
     s = sliders(at)
-    for name in ("Detection effectiveness", "Intervention effectiveness", "Containment effectiveness"):
+    for name in ("Detection: how much it stops", "Intervention: how much it stops", "Containment: how much it stops"):
         s[name].set_value(0.99)
-    s["Common-mode bypass ρ"].set_value(0.2)
+    s["Shared blind spot"].set_value(0.2)
     run(at)
-    assert metric(at, "V — what gets through everything").startswith("0.20")
+    assert metric(at, "Out of 1,000 events, slipping past everything") == "200"
 
 
 def test_race_reports_the_split():
     at = app("race")
     s = sliders(at)
-    s["Escalation rate (per day)"].set_value(3.0)
-    s["Mean time to recover (days)"].set_value(1.0)
+    s["How fast it spreads (times per day)"].set_value(3.0)
+    s["How long we take to fix it (days)"].set_value(1.0)
     run(at)
-    assert metric(at, "Of 100 events that get through…") == "75 become irreversible"
+    assert metric(at, "Of 100 events that get through…") == "75 cannot be undone"
 
 
 def test_whatif_strip_and_open_weights():
@@ -122,7 +122,7 @@ def test_whatif_strip_and_open_weights():
     run(at)
     strip = next(m.value for m in at.markdown if 'class="cg-strip"' in m.value)
     assert float(strip.split('cg-strip-num">×')[1].split("<")[0]) > 1
-    assert "raises hazard" in strip
+    assert "raises risk" in strip
     assert metric(at, "Open weights, on net") != "not applied"
 
 
@@ -136,19 +136,33 @@ def test_control_gap_slope_matches_the_paper_dashboard():
     for name in ("Detection (points)", "Intervention (points)", "Containment (points)"):
         s[name].set_value(3.0)
     s["Recovery time (%)"].set_value(-20)
-    s["Episodes ν"].set_value(-10)
+    s["Usage"].set_value(-10)
     run(at)
     assert float(metric(at, "CGI slope")) < 0
+
+
+def test_coupling_shows_what_the_control_sliders_are_worth():
+    at = app("gap")
+    assert not any("not the net change" in m.value for m in at.markdown), "nothing to say when coupling is off"
+    # the cyber scenario's capability and detection, with its coupling
+    at.session_state.P.update(C=0.45, e0=0.70, g=0.40)
+    s = sliders(at)
+    s["Capability"].set_value(8)
+    s["Detection (points)"].set_value(2.0)
+    run(at)
+    note = next(m.value for m in at.markdown if "not the net change" in m.value)
+    assert "Detection 0.70 → 0.90 as set, 0.57 → 0.55 against this system" in note
+    assert "ends lower than it started" in note and "cg-warn" in note
 
 
 def test_the_sidebar_asserts_no_trend_before_chapter_nine():
     at = app("chain")
     sidebar = " ".join(m.value for m in at.sidebar.markdown)
     assert "Chain × defences" in sidebar
-    assert "Hazard trend" not in sidebar, "the trend depends on sliders the reader has not seen"
+    assert "Risk trend" not in sidebar, "the trend depends on sliders the reader has not seen"
     assert not any("outrunning control" in c.value for c in at.sidebar.caption)
     at = app("gap")
-    assert "Hazard trend" in " ".join(m.value for m in at.sidebar.markdown)
+    assert "Risk trend" in " ".join(m.value for m in at.sidebar.markdown)
 
 
 def test_the_game_runs_four_rounds_against_a_moving_world():
@@ -203,7 +217,7 @@ def _retired_test_challenge_spends_a_budget_and_refuses_to_overspend():
 def test_tiny_values_never_display_as_zero():
     at = app("chain")
     s = sliders(at)
-    for label in ("Capability C", "Access A", "Agency O", "Exposure X", "Trigger M"):
+    for label in ("Capability", "Access", "Autonomy", "Reach", "Trigger"):
         s[label].set_value(0.01)
     run(at)
     assert "× 10⁻" in next(m.value for m in at.sidebar.markdown if "Chain" in m.value)
@@ -277,7 +291,7 @@ def test_an_incident_can_be_started_from_like_any_scenario():
     assert at.session_state.preset == first.scenario_name
     assert at.session_state.P["X"] == first.preset["X"]
     # and the tour continues from chapter 2, exactly like the scenario cards
-    assert any("Chapter 2" in b.label for b in at.button)
+    assert any("The chain" in b.label for b in at.button)
 
 
 def test_choosing_an_event_shows_its_story_and_sources_immediately():
@@ -391,7 +405,7 @@ def test_chapter_eight_arrives_with_something_to_read():
     at = app("whatif")
     strip = next(m.value for m in at.markdown if 'class="cg-strip"' in m.value)
     assert "no change yet" not in strip, "the chapter should not open as a blank form"
-    assert metric(at, "Drivers applied") == "2 of 11"
+    assert metric(at, "Sliders in play") == "2 of 11"
     assert metric(at, "Open weights, on net") != "not applied"
 
 
@@ -405,3 +419,26 @@ def test_every_incident_names_at_least_one_source_and_the_cluster_has_two():
     cluster = incidents.BY_KEY["containment"]
     hosts = {url.split("/")[2] for _, url in cluster.sources}
     assert len(hosts) >= 2, "a claim about four organisations should not rest on one outlet"
+
+
+def test_every_chapter_opens_in_plain_words_and_guesses_are_scored():
+    at = app("layers")
+    text = " ".join(m.value for m in at.markdown)
+    assert "In plain words" in text and "cg-steps" in text
+    assert "a quick guess" in text
+    at.radio[0].set_value("About 50")
+    run(at)
+    assert at.session_state["guesses"] == {"layers": True}
+    assert "Right." in " ".join(m.value for m in at.markdown)
+    assert "1 of 1 right" in " ".join(c.value for c in at.sidebar.caption)
+
+
+def test_the_guess_about_the_shared_blind_spot_is_true():
+    import controlgap as cg
+
+    assert round(float(cg.residual_vulnerability([0.9, 0.9, 0.9], 0.05)) * 1000) == 51
+
+
+def test_the_first_page_says_why_it_is_called_drake():
+    text = " ".join(m.value for m in app("start").markdown)
+    assert "Frank Drake" in text and "pointed the other way" in text

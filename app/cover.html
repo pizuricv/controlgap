@@ -1,0 +1,160 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:#0b1626;color:#f3f1ec;font-family:"Source Sans 3","Source Sans Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+#wrap{position:relative;width:100%;height:100%;border-radius:12px;overflow:hidden;background:radial-gradient(120% 95% at 72% 115%,#22406f 0%,#0f2038 45%,#080f1c 80%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#flash{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 1.3s ease-out;box-shadow:inset 0 0 120px 20px rgba(255,77,61,.55)}
+#flash.on{opacity:1;transition:none}
+#copy{position:absolute;left:2.2rem;top:1.7rem;right:2.2rem;pointer-events:none;animation:in .9s ease both}@keyframes in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.eyebrow{font-size:.72rem;letter-spacing:.13em;text-transform:uppercase;font-weight:600;opacity:.65;margin-bottom:.6rem}
+h1{font-family:"Source Serif 4","Source Serif Pro",Georgia,serif;font-size:clamp(1.6rem,3.6vw,2.6rem);line-height:1.1;font-weight:700;margin:0 0 .6rem;max-width:38rem;letter-spacing:-.01em;color:#fff;text-shadow:0 2px 18px rgba(8,15,28,.9)}
+p{font-size:clamp(.92rem,1.4vw,1.06rem);line-height:1.55;max-width:40rem;margin:0;opacity:.9;text-shadow:0 1px 12px rgba(8,15,28,.95)}
+.lab{transition:opacity .5s;position:absolute;transform:translate(-50%,0);text-align:center;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;white-space:nowrap;pointer-events:none;line-height:1.3;text-shadow:0 1px 8px rgba(8,15,28,.95)}
+.lab span{display:block;font-weight:500;letter-spacing:.02em;text-transform:none;opacity:.75;font-size:.7rem}
+.lab b{display:block;color:#fff;font-size:.95rem;letter-spacing:0;font-variant-numeric:tabular-nums;font-weight:700}
+.side{position:absolute;font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;opacity:.55;transform:translate(-50%,0);white-space:nowrap}
+#tally{position:absolute;right:1.6rem;top:1.7rem;font-size:.82rem;opacity:.92;text-align:right;font-variant-numeric:tabular-nums;line-height:1.5}
+#tally b{color:#ff7a59;font-size:1.05rem;display:inline-block;transition:transform .6s}#tally b.hit{transform:scale(1.9);transition:none}
+#hint{position:absolute;left:1.4rem;bottom:1rem;font-size:.82rem;opacity:.75}#hint b{color:#fff}
+#tip{position:absolute;transform:translate(-50%,-100%);background:rgba(8,15,28,.92);border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:.45rem .7rem;font-size:.82rem;line-height:1.4;max-width:15rem;text-align:center;pointer-events:none;opacity:0;transition:opacity .15s}
+#tip b{display:block;color:#fff}
+@media (max-width:900px){#tally{top:auto;bottom:.8rem}#hint{display:none}}
+@media (max-width:640px){#copy{left:1.1rem;right:1.1rem;top:1.1rem}.lab{font-size:.5rem}.lab span{display:none}.lab b{font-size:.72rem}}
+</style></head><body><div id="wrap"><canvas id="c"></canvas><div id="flash"></div>
+<div id="copy"><div class="eyebrow">ControlGap · an interactive companion to The AI Drake Equation</div>
+<h1>Is AI getting powerful faster than we are getting good at controlling it?</h1>
+<p>Every streak is one use of an AI system. To do real harm it has to find the opening in all five orange gates, slip through three blue defences, and then spread before anyone can fix it. The numbers count how many are still going.</p></div>
+<div id="labels"></div><div id="tip"></div>
+<div id="hint">Now showing: <b id="story"></b> · pick another story just below and the openings change</div>
+<div id="tally"><span id="n">0</span> uses so far<br><b id="k">0</b> <span id="kl">got past every defence</span><span id="ul"><br><b id="u">0</b> could not be undone</span></div></div>
+<script type="module">
+const CFG = __CFG__;
+const $ = id => document.getElementById(id), BARE = !!CFG.bare, FULL = !BARE && CFG.layers.length > 0;
+if (BARE) { for (const id of ["copy", "hint", "ul"]) $(id).style.display = "none"; $("kl").textContent = "had all five lined up"; $("tally").style.top = ".7rem"; $("tally").style.bottom = "auto"; }
+else $("story").textContent = CFG.story;
+let THREE;
+for (const u of ["/app/static/three.module.min.js", "https://unpkg.com/three@0.160.0/build/three.module.js"]) { try { THREE = await import(u); break; } catch (e) {} }
+if (!THREE) { $("tally").style.display = "none"; $("hint").style.display = "none"; throw new Error("three.js could not load"); }
+const wrap = $("wrap"), renderer = new THREE.WebGLRenderer({canvas: $("c"), antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 2, 0.1, 200);
+const ORANGE = new THREE.Color("#ff8a4c"), BLUE = new THREE.Color("#4c9bff"), WHITE = new THREE.Color("#dbe4f2"), RED = new THREE.Color("#ff4d3d"), HOT = new THREE.Color("#ffb08a"), SAFE = new THREE.Color("#5fe0b0");
+const ADD = THREE.AdditiveBlending, R = 1.15, TILT = 0.5;
+const ASK = {Capable: "Is it capable enough to do this at all?", Access: "Who can get hold of it?", Autonomy: "Can it act without being watched?", Reach: "What is it connected to?", Trigger: "Does anyone, or anything, try?",
+             Notice: "Do we notice?", "Step in": "Can we step in?", Contain: "Can we contain it?"};
+
+// ---- the gates: a plate with an opening. The opening's area is the share that gets through.
+const gates = [...CFG.power.map(g => ({...g, kind: "p", open: g.v})), ...CFG.layers.map(g => ({...g, kind: "d", open: 1 - g.v}))];
+const X0 = FULL ? -5.2 : -5.6, X1 = FULL ? 4.4 : 5.6, XOUT = X1 + 2.1;
+gates.forEach((g, i) => { g.x = gates.length > 1 ? X0 + (X1 - X0) * i / (gates.length - 1) + (FULL ? (g.kind === "d" ? 0.5 : -0.3) : 0) : 0; g.t = TILT + Math.atan(g.x / 13); g.count = 0; });
+// If the last scene on this page was a different story, start from its openings and move to the new ones.
+const KEY = "cg_scene_" + (BARE ? "chain" : "cover"); let prev = null;
+try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && s.o.length === gates.length && Date.now() - s.t < 18e5) prev = s.o; localStorage.setItem(KEY, JSON.stringify({o: gates.map(g => g.open), t: Date.now()})); } catch (e) {}
+const moved = prev && prev.some((o, i) => Math.abs(o - gates[i].open) > 1e-4);
+function shape(g, open) { const col = g.kind === "p" ? ORANGE : BLUE; g.shown = open; g.hole = R * Math.sqrt(Math.max(0, Math.min(1, open)));
+  for (const m of [g.plate, g.edge]) if (m) { g.grp.remove(m); m.geometry.dispose(); m.material.dispose(); } g.plate = g.edge = null;
+  const inner = Math.min(g.hole, R * 0.985); if (inner >= R * 0.98) return;
+  g.plate = new THREE.Mesh(new THREE.RingGeometry(inner, R, 72), new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false}));
+  g.edge = new THREE.Mesh(new THREE.TorusGeometry(Math.max(inner, 0.02), 0.012, 6, 72), new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: 0.55})); g.grp.add(g.plate, g.edge); }
+gates.forEach((g, i) => { const col = g.kind === "p" ? ORANGE : BLUE; g.grp = new THREE.Group(); g.grp.position.x = g.x; g.grp.rotation.y = Math.PI / 2 - g.t;
+  g.grp.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.03, 10, 128), new THREE.MeshBasicMaterial({color: col})));
+  g.halo = new THREE.Mesh(new THREE.TorusGeometry(R, 0.11, 10, 128), new THREE.MeshBasicMaterial({color: col, transparent: true, opacity: 0.13, blending: ADD, depthWrite: false})); g.grp.add(g.halo);
+  g.from = moved ? prev[i] : g.open; shape(g, g.from); scene.add(g.grp); });
+
+// ---- the shared blind spot: one tunnel through all three defences
+const defs = gates.filter(g => g.kind === "d"), TUBE = 0.05 + Math.sqrt(CFG.rho || 0) * 0.3;
+if (FULL && CFG.rho > 0.001) { const a = defs[0].x - 0.5, b = defs[defs.length - 1].x + 0.5;
+  const t = new THREE.Mesh(new THREE.CylinderGeometry(TUBE, TUBE, b - a, 24, 1, true), new THREE.MeshBasicMaterial({color: ORANGE, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false, blending: ADD}));
+  t.rotation.z = Math.PI / 2; t.position.x = (a + b) / 2; scene.add(t); }
+
+// ---- Drake's sky, drifting slowly
+const sky = (() => { const n = 1100, pos = new Float32Array(n * 3), col = new Float32Array(n * 3); for (let i = 0; i < n; i++) { pos[3*i] = (Math.random() - .5) * 90; pos[3*i+1] = (Math.random() - .5) * 46; pos[3*i+2] = -6 - Math.random() * 45; const b = 0.25 + Math.random() * 0.75; col[3*i] = 0.62 * b; col[3*i+1] = 0.72 * b; col[3*i+2] = b; }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const m = new THREE.Points(g, new THREE.PointsMaterial({size: 0.09, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false})); m.frustumCulled = false; scene.add(m); return m; })();
+
+// ---- the uses: a glowing head and a streak behind it
+const N = 900, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), tpos = new Float32Array(N * 6), tcol = new Float32Array(N * 6);
+const st = Array.from({length: N}, () => ({on: false}));
+const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+const tgeo = new THREE.BufferGeometry(); tgeo.setAttribute("position", new THREE.BufferAttribute(tpos, 3)); tgeo.setAttribute("color", new THREE.BufferAttribute(tcol, 3));
+const sprite = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(.3, "rgba(255,255,255,.6)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const dots = new THREE.Points(geo, new THREE.PointsMaterial({size: 0.3, map: sprite, vertexColors: true, transparent: true, blending: ADD, depthWrite: false})); dots.frustumCulled = false; scene.add(dots);
+const trails = new THREE.LineSegments(tgeo, new THREE.LineBasicMaterial({vertexColors: true, transparent: true, blending: ADD, depthWrite: false})); trails.frustumCulled = false; scene.add(trails);
+
+// ---- a shockwave, and a held breath, for the one that cannot be undone
+const waves = Array.from({length: 5}, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64), new THREE.MeshBasicMaterial({color: RED, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: ADD})); m.visible = false; scene.add(m); return {m, t: 9}; });
+let pace = 1;
+function bump(id) { const el = $(id); el.classList.add(id === "flash" ? "on" : "hit"); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove("hit", "on"))); }
+function wave(x, y, z, tilt, big) { const w = waves.reduce((a, b) => a.t > b.t ? a : b); w.t = 0; w.big = big; w.m.position.set(x, y, z); w.m.rotation.y = Math.PI / 2 - tilt; w.m.visible = true; }
+
+let born = 0, through = 0, undone = 0, intro = moved ? 9 : 0, morph = moved ? 0 : 1;
+// Decide in advance whether this use gets through the next gate, and aim it at the opening or at the plate accordingly.
+function aim(p) { const g = gates[p.next]; if (!g) return;
+  if (g.kind === "d" && p.next === CFG.power.length) p.bypass = Math.random() < CFG.rho;
+  p.pass = g.kind === "p" ? Math.random() < g.v : (p.bypass || Math.random() > g.v);
+  const a = Math.random() * 6.2832; let r;
+  if (p.pass) r = (p.bypass ? TUBE * 0.8 : Math.max(0.05, g.hole * 0.88)) * Math.sqrt(Math.random());
+  else { const h = Math.min(g.hole * 1.08 + 0.03, R * 0.95); r = Math.sqrt(h * h + Math.random() * (R * R * 0.96 - h * h)); }
+  const w = Math.sin(a) * r; p.ty = Math.cos(a) * r; p.tz = -w * Math.cos(g.t); p.tx = g.x + w * Math.sin(g.t); }
+function spawn(p) { const a = Math.random() * 6.2832, r = Math.sqrt(Math.random()) * R * 1.5;
+  Object.assign(p, {on: true, x: gates[0].x - 3.1 - Math.random() * 0.5, y: Math.cos(a) * r, z: Math.sin(a) * r, vx: 2.3 + Math.random() * 0.7, vy: 0, next: 0, fade: 1, dying: false, c: WHITE, bypass: false, won: false, fate: null}); aim(p); born++; }
+function step(dt) {
+  intro += dt;
+  if (morph < 1) { morph = Math.min(1, morph + dt / 1.3); const e = morph * morph * (3 - 2 * morph); gates.forEach(g => { if (g.from !== g.open) shape(g, g.from + (g.open - g.from) * e); }); }
+  const want = intro > 1.4 ? CFG.rate * dt : 0; let k = Math.floor(want) + (Math.random() < want % 1 ? 1 : 0);
+  for (let i = 0; i < N; i++) { const p = st[i];
+    if (!p.on) { if (k > 0) { spawn(p); k--; } else { col[3*i] = col[3*i+1] = col[3*i+2] = 0; tcol[6*i] = tcol[6*i+1] = tcol[6*i+2] = 0; continue; } }
+    if (p.dying) { p.fade -= dt * 1.5; p.vy -= 2.2 * dt; p.y += p.vy * dt; if (p.fade <= 0) p.on = false; }
+    else { p.x += p.vx * dt;
+      const g = gates[p.next];
+      if (g) { const e = Math.min(1, dt * (2.2 + 5 / Math.max(0.3, p.tx - p.x))); p.y += (p.ty - p.y) * e; p.z += (p.tz - p.z) * e; }
+      if (g && p.x >= p.tx) {
+        if (p.pass) { p.next++; g.count++; p.c = g.kind === "p" ? ORANGE : HOT;
+          if (p.next === gates.length) { through++; bump("k"); wave(g.x, 0, 0, g.t, false);
+            if (FULL) p.fate = Math.random() < CFG.pI; else { p.won = true; p.c = RED; p.vx *= 1.6; } }
+          else aim(p); }
+        else { p.dying = true; p.x = p.tx - 0.02; p.c = g.kind === "p" ? ORANGE : BLUE; p.fade = 1.5; p.vy = 0.2; g.pulse = 1; } }
+      if (p.fate !== null && p.x >= XOUT) {
+        if (p.fate) { p.won = true; p.c = RED; p.vx *= 1.7; undone++; bump("u"); bump("flash"); wave(XOUT, p.y, p.z, 0.9, true); pace = 0.2; }
+        else { p.dying = true; p.c = SAFE; p.fade = 2.2; p.vy = 0.9; }
+        p.fate = null; }
+      if (p.x > XOUT + 5) p.on = false; }
+    const f = Math.max(0, Math.min(1, p.fade)) * (p.won ? 2.4 : p.next === 0 ? 0.8 : 1.2), len = p.dying ? 0 : (p.won ? 0.9 : 0.34);
+    pos[3*i] = p.x; pos[3*i+1] = p.y; pos[3*i+2] = p.z; col[3*i] = p.c.r * f; col[3*i+1] = p.c.g * f; col[3*i+2] = p.c.b * f;
+    tpos[6*i] = p.x; tpos[6*i+1] = p.y; tpos[6*i+2] = p.z; tpos[6*i+3] = p.x - len; tpos[6*i+4] = p.y; tpos[6*i+5] = p.z;
+    tcol[6*i] = p.c.r * f * 0.7; tcol[6*i+1] = p.c.g * f * 0.7; tcol[6*i+2] = p.c.b * f * 0.7; tcol[6*i+3] = tcol[6*i+4] = tcol[6*i+5] = 0; }
+  gates.forEach((g, i) => { const on = intro > 0.35 + i * 0.16, s = on ? 1 : 0.001; g.grp.scale.lerp(new THREE.Vector3(s, s, s), on ? 0.1 : 1); els[i].style.opacity = on ? 1 : 0;
+    g.pulse = Math.max(0, (g.pulse || 0) - dt * 2.5); g.halo.material.opacity = 0.13 + 0.3 * g.pulse; if (g.plate) g.plate.material.opacity = 0.16 + 0.2 * g.pulse;
+    if (g.count !== g.said) { g.said = g.count; g.nEl.textContent = g.count.toLocaleString(); } });
+  for (const w of waves) { if (!w.m.visible) continue; w.t += dt; const u = w.t / (w.big ? 1.4 : 0.8); w.m.scale.setScalar(w.big ? 0.3 + u * 3.4 : 1.05 + u * 0.5); w.m.material.opacity = Math.max(0, (w.big ? 0.95 : 0.6) * (1 - u)); if (u >= 1) w.m.visible = false; }
+  sky.rotation.y += dt * 0.004;
+  for (const g of [geo, tgeo]) { g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; }
+  $("n").textContent = born.toLocaleString(); $("k").textContent = through.toLocaleString(); $("u").textContent = undone.toLocaleString();
+}
+const labels = $("labels"), pct = v => v >= 0.995 ? "all" : v < 0.01 ? "under 1%" : Math.round(v * 100) + "%";
+function label(color, html) { const d = document.createElement("div"); d.className = "lab"; d.style.color = color; d.innerHTML = html; labels.appendChild(d); return d; }
+const els = gates.map(g => { const d = label(g.kind === "p" ? "#ffa873" : "#86bbff", g.name + "<b>0</b><span>" + (g.kind === "p" ? pct(g.v) + " pass" : "stops " + pct(g.v)) + "</span>"); g.nEl = d.querySelector("b"); return d; });
+const extra = FULL ? [[gates[0].x - 1.75, label("#c9d4e6", "Usage<span>one streak = one use<br>not a time scale</span>")], [XOUT, label("#ff9d8c", "Too late?<span>" + pct(CFG.pI) + " cannot<br>be undone</span>")]] : [];
+if (FULL && CFG.rho > 0.001) extra.push([defs[1] ? defs[1].x : defs[0].x, label("#ffa873", "<span>shared blind spot · " + pct(CFG.rho) + " skip all three</span>"), R + 0.12]);
+const sides = ["What gives AI power", "What holds it back"].map(t => { const d = document.createElement("div"); d.className = "side"; d.textContent = t; labels.appendChild(d); return d; });
+let mx = 0, my = 0, px = -1, py = -1; addEventListener("pointermove", e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; px = e.clientX; py = e.clientY; });
+document.addEventListener("pointerleave", () => { px = py = -1; });
+function layout() { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
+  camera.userData.z = Math.max(8.5, (FULL ? 8.6 : 7.6) / (Math.tan(camera.fov * Math.PI / 360) * camera.aspect)); camera.updateProjectionMatrix(); }
+const tip = $("tip");
+function place() { const w = wrap.clientWidth, h = wrap.clientHeight, v = new THREE.Vector3(); let near = null;
+  gates.forEach((g, i) => { v.set(g.x, -(R + 0.3), 0).project(camera); const sx = (v.x * .5 + .5) * w, sy = (-v.y * .5 + .5) * h; els[i].style.left = sx + "px"; els[i].style.top = sy + "px";
+    v.set(g.x, R, 0).project(camera); const top = (-v.y * .5 + .5) * h; if (px >= 0 && Math.abs(px - sx) < 34 && py > top - 10 && py < sy + 50 && (!near || Math.abs(px - sx) < near.d)) near = {g, d: Math.abs(px - sx), sx, top}; });
+  extra.forEach(([x, el, y]) => { v.set(x, y === undefined ? -(R + 0.3) : y, 0).project(camera); if (y !== undefined) el.style.transform = "translate(-50%,-100%)"; el.style.left = Math.max(el.offsetWidth / 2 + 8, Math.min(w - el.offsetWidth / 2 - 8, (v.x * .5 + .5) * w)) + "px"; el.style.top = (-v.y * .5 + .5) * h + "px"; });
+  if (near && !BARE) { const g = near.g; tip.innerHTML = "<b>" + (ASK[g.name] || g.name) + "</b>" + (g.kind === "p" ? pct(g.v) + " of uses get through this gate" : "This defence stops " + pct(g.v) + " of what reaches it") + " · " + g.count.toLocaleString() + " so far";
+    tip.style.left = Math.max(130, Math.min(w - 130, near.sx)) + "px"; tip.style.top = near.top - 8 + "px"; tip.style.opacity = 1; } else tip.style.opacity = 0;
+  [[0, CFG.power.length - 1], [CFG.power.length, gates.length - 1]].forEach(([a, b], i) => { if (BARE || !gates[a] || !gates[b]) { sides[i].style.display = "none"; return; }
+    v.set((gates[a].x + gates[b].x) / 2, R + 0.75, 0).project(camera); sides[i].style.left = (v.x * .5 + .5) * w + "px"; sides[i].style.top = (-v.y * .5 + .5) * h - 14 + "px"; }); }
+addEventListener("resize", layout); layout();
+const slow = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.25 : 1;
+let last = performance.now(); camera.position.set(-0.6, 1.1, camera.userData.z);
+function frame(now) { const real = Math.min(0.05, (now - last) / 1000); last = now; pace += (1 - pace) * Math.min(1, real * 1.4); step(real * slow * pace);
+  const z = camera.userData.z, cx = FULL ? -0.45 : 0; camera.position.x += (cx - 0.6 + mx * 2.4 - camera.position.x) * 0.04; camera.position.y += (1.1 - my * 1.4 - camera.position.y) * 0.04; camera.position.z = z;
+  camera.lookAt(cx, __LOOK__ * Math.tan(camera.fov * Math.PI / 360) * z, 0);
+  place(); renderer.render(scene, camera); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+</script></body></html>

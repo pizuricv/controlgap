@@ -1,0 +1,56 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:transparent;color:#f3f1ec;font-family:"Source Sans 3","Source Sans Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+#wrap{position:relative;width:100%;height:100%;border-radius:10px;overflow:hidden;background:radial-gradient(120% 90% at 60% 110%,#1b3157 0%,#0b1626 62%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.lab{position:absolute;transform:translate(-50%,0);font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;font-weight:700;white-space:nowrap;pointer-events:none;color:#86bbff}
+#tally{position:absolute;left:1rem;top:.8rem;font-size:.82rem;line-height:1.5;opacity:.9;font-variant-numeric:tabular-nums}
+#tally b{color:#ff7a59}#tally i{color:#ffa873;font-style:normal}
+</style></head><body><div id="wrap"><canvas id="c"></canvas><div id="labels"></div>
+<div id="tally"><span id="n">0</span> events · <b id="k">0</b> slipped past everything<br><i id="j">0</i> of those went through the shared blind spot</div></div>
+<script type="module">
+const CFG = __CFG__;
+let THREE; try { try { THREE = await import("/app/static/three.module.min.js"); } catch (e) { THREE = await import("https://unpkg.com/three@0.160.0/build/three.module.js"); } } catch (e) { document.getElementById("tally").textContent = "The animation could not load. The chart beside it shows the same thing."; throw e; }
+const wrap = document.getElementById("wrap"), renderer = new THREE.WebGLRenderer({canvas: document.getElementById("c"), antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(36, 2, 0.1, 100);
+const BLUE = new THREE.Color("#4c9bff"), WHITE = new THREE.Color("#cfd8e6"), RED = new THREE.Color("#ff4d3d"), ORANGE = new THREE.Color("#ff8a4c");
+const XS = [-2.6, 0, 2.6], H = 1.45, tube = 0.07 + Math.sqrt(CFG.rho) * 0.75;
+const slabs = XS.map((x, i) => { const g = new THREE.BoxGeometry(0.16, 2 * H, 2 * H);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: BLUE, transparent: true, opacity: 0.08 + 0.3 * CFG.layers[i].v, depthWrite: false})); m.position.x = x; scene.add(m);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({color: BLUE, transparent: true, opacity: 0.9})); e.position.x = x; scene.add(e); return m; });
+if (CFG.rho > 0) { const t = new THREE.Mesh(new THREE.CylinderGeometry(tube, tube, 9.4, 32, 1, true), new THREE.MeshBasicMaterial({color: ORANGE, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false})); t.rotation.z = Math.PI / 2; scene.add(t); }
+const N = 700, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), st = Array.from({length: N}, () => ({on: false}));
+const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+const sprite = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(.35, "rgba(255,255,255,.55)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const dots = new THREE.Points(geo, new THREE.PointsMaterial({size: 0.3, map: sprite, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false})); dots.frustumCulled = false; scene.add(dots);
+let born = 0, through = 0, viaHole = 0;
+function spawn(p) { const bypass = Math.random() < CFG.rho; let y, z;
+  if (bypass) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * tube * 0.8; y = Math.cos(a) * r; z = Math.sin(a) * r; }
+  else { do { y = (Math.random() * 2 - 1) * H * 0.9; z = (Math.random() * 2 - 1) * H * 0.9; } while (Math.hypot(y, z) < tube * 1.15); }
+  Object.assign(p, {on: true, x: -6.2, y, z, vx: 2.3 + Math.random() * 0.5, next: 0, fade: 1, stuck: false, c: bypass ? ORANGE : WHITE, bypass, won: false}); born++; }
+function step(dt) { const want = 26 * dt; let k = Math.floor(want) + (Math.random() < want % 1 ? 1 : 0);
+  for (let i = 0; i < N; i++) { const p = st[i];
+    if (!p.on) { if (k > 0) { spawn(p); k--; } else { col[3*i] = col[3*i+1] = col[3*i+2] = 0; continue; } }
+    if (p.stuck) { p.fade -= dt * 0.9; if (p.fade <= 0) p.on = false; }
+    else { p.x += p.vx * dt;
+      if (p.next < 3 && p.x >= XS[p.next] - 0.1) { if (p.bypass || Math.random() > CFG.layers[p.next].v) { p.next++; if (p.next === 3) { p.won = true; if (!p.bypass) p.c = RED; through++; if (p.bypass) viaHole++; } } else { p.stuck = true; p.x = XS[p.next] - 0.1; p.c = BLUE; p.fade = 1.4; } }
+      if (p.x > 6.6) p.on = false; }
+    const f = Math.max(0, Math.min(1, p.fade)) * (p.won ? 2.2 : 1);
+    pos[3*i] = p.x; pos[3*i+1] = p.y; pos[3*i+2] = p.z; col[3*i] = p.c.r * f; col[3*i+1] = p.c.g * f; col[3*i+2] = p.c.b * f; }
+  geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+  n.textContent = born.toLocaleString(); kEl.textContent = through.toLocaleString(); jEl.textContent = viaHole.toLocaleString(); }
+const n = document.getElementById("n"), kEl = document.getElementById("k"), jEl = document.getElementById("j"), labels = document.getElementById("labels");
+const els = CFG.layers.map(l => { const d = document.createElement("div"); d.className = "lab"; d.textContent = l.name; labels.appendChild(d); return d; });
+const hole = document.createElement("div"); hole.className = "lab"; hole.style.color = "#ffa873"; hole.textContent = CFG.rho > 0 ? "shared blind spot" : ""; labels.appendChild(hole);
+let mx = 0, my = 0; addEventListener("pointermove", e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+function layout() { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.userData.z = Math.max(7.5, 6.6 / (Math.tan(camera.fov * Math.PI / 360) * camera.aspect)); camera.updateProjectionMatrix(); }
+function place() { const w = wrap.clientWidth, h = wrap.clientHeight, v = new THREE.Vector3();
+  XS.forEach((x, i) => { v.set(x, -H - 0.25, H).project(camera); els[i].style.left = (v.x * .5 + .5) * w + "px"; els[i].style.top = (-v.y * .5 + .5) * h + "px"; });
+  v.set(-1.3, 0.3 + tube, 0).project(camera); hole.style.left = (v.x * .5 + .5) * w + "px"; hole.style.top = (-v.y * .5 + .5) * h - 16 + "px"; }
+addEventListener("resize", layout); layout();
+const slow = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.25 : 1; let last = performance.now();
+function frame(now) { const dt = Math.min(0.05, (now - last) / 1000) * slow; last = now; step(dt);
+  camera.position.x += (2.4 + mx * 2 - camera.position.x) * 0.05; camera.position.y += (1.7 - my * 1.2 - camera.position.y) * 0.05; camera.position.z = camera.userData.z; camera.lookAt(0, -0.15, 0);
+  place(); renderer.render(scene, camera); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+</script></body></html>
