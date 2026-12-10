@@ -149,6 +149,32 @@ CSS = """
 .cg-eq .t.p {border-top: 3px solid #eb6834;} .cg-eq .t.d {border-top: 3px solid #2a78d6;}
 .cg-drake .hope {font-family: "Source Serif 4", "Source Serif Pro", Georgia, serif; font-style: italic; font-size: 1.12rem; margin-top: -.2rem;}
 
+/* The game: world cards and the verdict */
+.cg-cardtag {display: block; font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; opacity: .65; margin-bottom: .2rem;}
+.cg-verdict {border-radius: .9rem; padding: 1.3rem 1.5rem 1.1rem; margin: .4rem 0 1.2rem; background: #101d33; color: #f3f1ec; border-top: 4px solid #8a94a6; animation: cg-rise .5s ease both;}
+.cg-verdict.m-gold {border-top-color: #e8b84a;} .cg-verdict.m-silver {border-top-color: #c3cad6;} .cg-verdict.m-bronze {border-top-color: #c98352;}
+.cg-verdict .top {display: flex; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; align-items: flex-start;}
+.cg-verdict .cg-kicker {color: #9fb2cf;}
+.cg-verdict .title {font-family: "Source Serif 4", "Source Serif Pro", Georgia, serif; font-size: 2.3rem; font-weight: 700; line-height: 1.1; margin: .1rem 0 .4rem; color: #fff;}
+.cg-verdict .line {max-width: 34rem; opacity: .9; line-height: 1.5;}
+.cg-verdict .medal {text-align: right; font-size: .8rem; opacity: .85;}
+.cg-verdict .medal span {display: block; font-size: 1.5rem; font-weight: 700; color: #fff;}
+.cg-verdict.m-gold .medal span {color: #f2cc6b;} .cg-verdict.m-bronze .medal span {color: #e0a27a;}
+.cg-verdict .bars {margin: 1.1rem 0 .9rem;}
+.cg-verdict .r {display: flex; align-items: center; gap: .7rem; margin: .35rem 0; font-size: .9rem;}
+.cg-verdict .r span {width: 4.2rem; opacity: .8;} .cg-verdict .r b {width: 3.2rem; text-align: right; font-variant-numeric: tabular-nums;}
+.cg-verdict .bar {flex: 1; height: .7rem; border-radius: 1rem; background: rgba(255,255,255,.12); overflow: hidden;}
+.cg-verdict .bar i {display: block; height: 100%; border-radius: 1rem; background: #8a94a6; animation: cg-grow .9s cubic-bezier(.2,.7,.2,1) both; transform-origin: left;}
+.cg-verdict .bar i.you {background: #4c9bff;}
+.cg-verdict table {width: 100%; border-collapse: collapse; font-size: .82rem; font-variant-numeric: tabular-nums;}
+.cg-verdict th {text-align: right; font-weight: 600; opacity: .6; font-size: .7rem; letter-spacing: .05em; text-transform: uppercase; padding: .2rem .4rem;}
+.cg-verdict table, .cg-verdict th, .cg-verdict td {border: none !important; background: none !important; color: inherit !important;}
+.cg-verdict td {text-align: right; padding: .25rem .4rem; border-top: 1px solid rgba(255,255,255,.12) !important;}
+.cg-verdict th:first-child, .cg-verdict td:first-child {text-align: left; padding-left: 0;}
+.cg-verdict .share {display: flex; align-items: center; gap: .4rem; margin-top: 1rem; font-size: .85rem;}
+.cg-verdict .share > span {opacity: .8;}
+.cg-verdict .cg-share a {border-color: rgba(255,255,255,.4); color: #fff !important;}
+
 /* Start the tour */
 .st-key-cta {border-radius: .9rem; padding: 1.1rem 1.4rem; background: linear-gradient(100deg, rgba(42,120,214,.13), rgba(27,175,122,.10)); border: 1px solid rgba(42,120,214,.3);}
 .st-key-cta .cg-cta {font-size: 1.05rem; line-height: 1.5;}
@@ -295,6 +321,14 @@ SHARE_LINKS = (
     '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13M7.12 20.45H3.56V9h3.56zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0"/></svg></a>'
     "</span>"
 )
+def share_buttons(text: str) -> str:
+    """X and LinkedIn links that carry this text and the app's address."""
+    from urllib.parse import quote
+
+    x = SHARE_LINKS.split('href="')[1].split('"')[0]
+    return SHARE_LINKS.replace(x, f"https://x.com/intent/post?text={quote(text)}&url={_SHARE_URL}")
+
+
 TOUR_PARTS = {"Understand": (1, 5), "Evidence": (6, 6), "Act": (7, 8), "Measure": (9, 10), "Play": (11, 11)}
 CHAPTER_TITLES = ("Start here", "The chain", "The missing number", "The layers", "The race", "What nearly happened",
                   "Where effort pays", "What if", "The control gap", "How much we know", "Your turn")  # fmt: skip
