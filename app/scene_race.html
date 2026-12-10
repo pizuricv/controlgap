@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;background:transparent;color:#f3f1ec;font-family:"Source Sans 3","Source Sans Pro",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+#wrap{position:relative;width:100%;height:100%;border-radius:10px;overflow:hidden;background:radial-gradient(120% 90% at 60% 110%,#1b3157 0%,#0b1626 62%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tally{position:absolute;left:1rem;top:.8rem;font-size:.82rem;line-height:1.5;opacity:.9;font-variant-numeric:tabular-nums}
+#tally b{color:#ff7a59}#tally i{color:#86bbff;font-style:normal}
+#key{position:absolute;right:1rem;top:.8rem;font-size:.74rem;line-height:1.6;opacity:.8;text-align:right}
+#key span{display:inline-block;width:.6rem;height:.6rem;border-radius:2px;margin-right:.35rem;vertical-align:middle}
+</style></head><body><div id="wrap"><canvas id="c"></canvas>
+<div id="tally">Round <span id="r">1</span> · <i id="f">0</i> fixed in time · <b id="u">0</b> cannot be undone</div>
+<div id="key"><div><span style="background:#ffb35c"></span>spreading</div><div><span style="background:#4c9bff"></span>fixed in time</div><div><span style="background:#ff4d3d"></span>cannot be undone</div></div></div>
+<script type="module">
+const CFG = __CFG__;
+let THREE; try { try { THREE = await import("/app/static/three.module.min.js"); } catch (e) { THREE = await import("https://unpkg.com/three@0.160.0/build/three.module.js"); } } catch (e) { document.getElementById("tally").textContent = "The animation could not load. The number beside it says the same thing."; document.getElementById("key").style.display = "none"; throw e; }
+const wrap = document.getElementById("wrap"), renderer = new THREE.WebGLRenderer({canvas: document.getElementById("c"), antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 2, 0.1, 100);
+scene.add(new THREE.AmbientLight(0xffffff, 0.75)); const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(4, 9, 6); scene.add(sun);
+const AMBER = new THREE.Color("#ffb35c"), BLUE = new THREE.Color("#4c9bff"), RED = new THREE.Color("#ff4d3d"), IDLE = new THREE.Color("#2a3d5c");
+const G = 10, S = 0.62, tiles = [];
+const box = new THREE.BoxGeometry(S * 0.82, 1, S * 0.82); box.translate(0, 0.5, 0);
+for (let i = 0; i < G * G; i++) { const m = new THREE.Mesh(box, new THREE.MeshLambertMaterial({color: IDLE.clone()}));
+  m.position.set((i % G - (G - 1) / 2) * S, 0, (Math.floor(i / G) - (G - 1) / 2) * S); m.scale.y = 0.06; scene.add(m); tiles.push({m}); }
+const rEsc = CFG.r_esc, rRec = 1 / CFG.tau, scale = 1.6 * (rEsc + rRec);  // the average race takes about 1.6 seconds to watch
+const exp = r => -Math.log(1 - Math.random()) / r;
+let round = 0, fixed = 0, undone = 0, clock = 0, rest = 0;
+function deal() { round++; fixed = undone = 0; clock = 0; rest = 0;
+  tiles.forEach((t, i) => { const e = exp(rEsc) * scale, r = exp(rRec) * scale; Object.assign(t, {start: 0.4 + (i % G + Math.floor(i / G)) * 0.05 + Math.random() * 0.5, end: Math.min(e, r), lost: e < r, done: false, h: 0.06}); t.m.material.color.copy(IDLE); }); }
+deal();
+function step(dt) { clock += dt; let open = 0;
+  for (const t of tiles) { const age = clock - t.start; let target = 0.06, c = IDLE;
+    if (age > 0 && !t.done) { if (age >= t.end) { t.done = true; t.lost ? undone++ : fixed++; } else { target = 0.15 + Math.min(1, age / 4) * 1.5; c = AMBER; } }
+    if (t.done) { target = t.lost ? 1.9 : 0.12; c = t.lost ? RED : BLUE; } else open++;
+    t.h += (target - t.h) * Math.min(1, dt * 7); t.m.scale.y = t.h; t.m.material.color.lerp(c, Math.min(1, dt * 8)); }
+  if (!open) { rest += dt; if (rest > 3.5) deal(); }
+  rEl.textContent = round; fEl.textContent = fixed; uEl.textContent = undone; }
+const rEl = document.getElementById("r"), fEl = document.getElementById("f"), uEl = document.getElementById("u");
+let mx = 0, my = 0; addEventListener("pointermove", e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+function layout() { const w = wrap.clientWidth, h = wrap.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.userData.d = Math.max(9.5, 5.4 / (Math.tan(camera.fov * Math.PI / 360) * Math.min(camera.aspect, 1.6))); camera.updateProjectionMatrix(); }
+addEventListener("resize", layout); layout();
+const slow = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.3 : 1; let last = performance.now(), spin = 0.6;
+function frame(now) { const dt = Math.min(0.05, (now - last) / 1000) * slow; last = now; step(dt); spin += dt * 0.07;
+  const d = camera.userData.d, a = spin + mx * 0.8; camera.position.set(Math.sin(a) * d * 0.72, d * (0.62 - my * 0.15), Math.cos(a) * d * 0.72); camera.lookAt(0, 0.35, 0);
+  renderer.render(scene, camera); requestAnimationFrame(frame); }
+requestAnimationFrame(frame);
+</script></body></html>
